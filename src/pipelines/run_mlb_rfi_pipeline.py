@@ -439,6 +439,6 @@ if __name__ == '__main__':
         def send_sms_notification(message, phone_number):
             # TODO: Integrate with Twilio or other SMS provider
             logging.info(f"[SMS to {phone_number}]: {message}")
-        send_sms_notification(f"MLB RFI pipeline completed successfully for {date_str}", "323-855-5486")
+        send_sms_notification(f"MLB RFI pipeline completed successfully for {date_str}", os.getenv("ALERT_PHONE_NUMBER", "not configured"))
     except Exception as e:
         logging.error(f"Failed to send Discord webhook or SMS: {e}")

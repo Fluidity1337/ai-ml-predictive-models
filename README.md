@@ -1,131 +1,72 @@
-### Calibrate NRFI Scores (logistic regression)
+# Sports Predictive Models
 
-Calibrate raw NRFI model scores to well-calibrated probabilities using logistic regression, then inject calibrated probabilities into JSON summaries, writing results to an output directory.
+A Python pipeline that estimates how likely a run is in the first inning of each day's MLB games. Bettors call these markets NRFI (no run first inning) and YRFI (yes run first inning).
 
-**Required:**
-- `-i`, `--input-dir`: Directory containing input JSON files
-- `-d`, `--output-dir`: Directory to output calibrated JSON files
+Each run:
 
-**Optional:**
-- `-p`, `--pattern`: Filename pattern to match (default: mlb_daily_game_summary_*_augmented.json)
-- `-s`, `--score-col`: Raw score column name (default: game_nrfi_score)
-- `-t`, `--target-col`: Boolean column: True if there was a run in 1st inning (default: first_inning_run)
-- `--example`: Show usage examples and exit
+1. Fetches the day's schedule, probable pitchers and lineups from the MLB Stats API.
+2. Adds pitcher and team stats from Statcast and FanGraphs, using `pybaseball`.
+3. Scores each game from 0 to 100 with a weighted model. **A higher score means a first-inning run is more likely.**
+4. Adds first-inning results where they are available.
+5. Calibrates the scores to probabilities with logistic regression (scikit-learn).
+6. Builds an HTML sheet of the games, and can post it to Discord.
 
-**Usage examples:**
+The repository also holds early, unfinished work on tennis and NBA.
 
-```bash
-# Calibrate NRFI scores for all augmented summaries in a directory
-python -m src.models.sports.baseball.mlb.calibrate_nrfi_scores -i data/baseball/mlb/interim/game_summaries -p "mlb_daily_game_summary_*_augmented.json" -d data/baseball/mlb/processed/game_summaries
+## The scoring model
 
-# Use custom score/target columns
-python -m src.models.sports.baseball.mlb.calibrate_nrfi_scores -i data/baseball/mlb/interim/game_summaries -p "mlb_daily_game_summary_*_augmented.json" -d data/baseball/mlb/processed/game_summaries -s my_score_col -t my_target_col
-```
+Weights and ranges live in [`config/features/mlb_rfi_features.json`](config/features/mlb_rfi_features.json). Each stat is clamped to its range, scaled to 0–1 and multiplied by its weight.
 
-**Note:**
-- This script is designed for file-based workflows but is structured to allow future scaling to database (DB) backends. To support DB, refactor load_data and output logic to use DB queries/inserts instead of file I/O.
+| Feature | What it measures | Weight |
+| --- | --- | --- |
+| `xFIP` | Pitcher's expected fielding-independent ERA | 0.353 |
+| `BarrelPct` | Share of batted balls hit hard at an ideal angle | 0.176 |
+| `f1_era` | Pitcher's first-inning ERA | 0.118 |
+| `WHIP` | Walks and hits allowed per inning | 0.118 |
+| `wRCp1st` | Team's first-inning run creation (wRC+) | 0.118 |
+| `wOBA3` | Weighted on-base average of the first three hitters | 0.118 |
 
-### Fetch wRC+ CSV from Fangraphs
+## Setup
 
-Fetch and store wRC+ CSV for a given date from Fangraphs, using config-driven paths.
+You need Python 3.9 to 3.11.
 
-**Required:**
-- `--output_dir`: Output directory for CSV (default: from config)
-- `--date`: Date in YYYY-MM-DD format (default: today)
-- `--fg_url`: Fangraphs URL (default: from config)
-
-**Usage examples:**
-
-```bash
-# Fetch today's wRC+ CSV to default location
-python -m src.utils.mlb.fetch_wrc_teams_daily
-
-# Fetch for a specific date and output directory
-python -m src.utils.mlb.fetch_wrc_teams_daily --output_dir data/baseball/mlb/raw --date 2025-07-24
-```
-
-**Note:**
-- This script is designed for file-based workflows but is structured to allow future scaling to database (DB) backends. To support DB, refactor fetch_wrc_plus and output logic to use DB queries/inserts instead of file I/O.
-### Augment MLB Game Summaries (first-inning run data)
-
-Augment only the files for a specific date, date range, or season. By default, skips files if the augmented output already exists unless you use `--force`.
-
-**Required:**
-- `-i`, `--input-dir`: Directory containing input JSON files
-- `-d`, `--output-dir`: Directory to output augmented JSON files
-
-**Optional:**
-- `-p`, `--pattern`: Filename pattern to match (default: mlb_daily_game_summary_*.json)
-- `--start-date`: Start date (YYYYMMDD) to process (inclusive)
-- `--end-date`: End date (YYYYMMDD) to process (inclusive)
-- `--season`: Season year (YYYY) to process (e.g., 2025)
-- `--force`: Overwrite existing augmented files
-- `--example`: Show usage examples and exit
-
-**Usage examples:**
-
-```bash
-# Augment a single date
-python -m src.utils.mlb.augment_game_summaries -i data/baseball/mlb/raw -d data/baseball/mlb/interim/game_summaries --start-date 20250724 --end-date 20250724
-
-# Augment a date range
-python -m src.utils.mlb.augment_game_summaries -i data/baseball/mlb/raw -d data/baseball/mlb/interim/game_summaries --start-date 20250720 --end-date 20250725
-
-# Augment all files for a season, overwriting existing
-python -m src.utils.mlb.augment_game_summaries -i data/baseball/mlb/raw -d data/baseball/mlb/interim/game_summaries --season 2025 --force
-```
-
-**Note:**
-- This script is designed for file-based workflows but is structured to allow future scaling to database (DB) backends. To support DB, refactor augment_game_summaries and output logic to use DB queries/inserts instead of file I/O.
-# Sports Predictive Models 🧠⚾🏀
-
-A collection of machine learning models designed to make sports predictions, starting with MLB Run First Inning (RFI) predictions.
-
----
-
-## 📂 Project Structure
-Good Software Practices reference - utils\mlb\fetch_wrc_teams_daily.py
-
-## Getting Started
-
-### 1. Create & activate a virtual environment  
 ```bash
 python3 -m venv .venv
-# macOS/Linux
-source .venv/bin/activate
-# Windows (PowerShell)
-.\.venv\Scripts\Activate.ps1
-
-Install Dependencies
-pip install --upgrade pip
-pip install .[tests]
-
-poetry install
+source .venv/bin/activate          # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+pip install -e ".[tests]"
+cp .env.example .env               # optional: add a Discord webhook
+```
 
 ## Usage
 
-**Fetch today’s schedule** (defaults to today’s date):  
+Run commands from the project root.
+
 ```bash
-python fetch_schedule.py
-
-Fetch for a specific date:
-python fetch_schedule.py 2025-07-02
-
-Save raw JSON into your configured directory:
-python fetch_schedule.py 2025-07-02 --save-json
-
-Run the unit tests:
-python fetch_schedule.py --test
-
-
-1) wRC+ Fangraphs
-https://www.fangraphs.com/leaders/splits-leaderboards?splitArr=44&splitArrPitch=&autoPt=false&splitTeams=false&statType=team&statgroup=2&startDate=2025-03-01&endDate=2025-11-01&players=&filter=&groupBy=season&wxTemperature=&wxPressure=&wxAirDensity=&wxElevation=&wxWindSpeed=&position=B&sort=23,1
-
-2) wOBA - advanced_team_stats.py - refresh
-python advanced_team_stats.py --force --quiet
-
+# Full pipeline for one date (defaults to today)
 python -m src.pipelines.run_mlb_rfi_pipeline 2025-07-22
-python src/utils/mlb/augment_game_summaries.py -i data/baseball/mlb/raw -o data/baseball/mlb/interim/game_summaries
-python src/models/sports/baseball/mlb/calibrate_nrfi_scores.py -i data/baseball/mlb/interim/game_summaries -p "mlb_daily_game_summary_*_augmented.json" -d data/baseball/mlb/processed/game_summaries
+```
 
-python src/renderers/build_rfi_websheet.py
+On Windows, `run_daily_pipeline.ps1` runs the pipeline and `setup_scheduled_task.ps1` schedules it daily. Both contain a hardcoded project path to change first.
+
+To run one step at a time, see the [script reference](docs/scripts.md).
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `src/pipelines/` | Daily pipeline entry point |
+| `src/utils/mlb/` | Data fetching, feature lookups and scoring |
+| `src/models/sports/` | Calibration, plus sport-specific code |
+| `src/renderers/` | HTML sheet builder |
+| `config/` | Paths, API endpoints, logging and model weights |
+| `data/` | Raw, interim and processed game data |
+| `docs/` | Feature definitions, architecture and workflow notes |
+| `tests/` | Tests and a backtest script |
+
+## Known limits
+
+- The feature weights were set by hand, not learned from data.
+- There is no out-of-sample accuracy result yet, so treat the output as experimental.
+- The daily run fits its calibration on that day's games only. Calibration should be fitted on past games.
+- Despite its name, the `calibrated_p_nrfi` field holds the probability of a run, not of no run. The calibration step returns one minus the no-run probability.
+- The FanGraphs client tests fail because the `mlb_fangraphs_api_url` setting is missing from `config/config.yaml`.

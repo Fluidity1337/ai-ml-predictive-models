@@ -1,3 +1,18 @@
-# Python virtual environment
+# Environments and secrets
 .venv/
+.env
+
+# Python build and cache files
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Runtime output (logs/ itself must exist for the file logger)
 .cache/
+*.log
+logs/*
+!logs/.gitkeep
+decoded_output.csv
